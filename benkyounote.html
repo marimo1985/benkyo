@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-title" content="べんきょうノート"/>
+<title>べんきょうノート</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{margin:0;background:#FFF0F8;font-family:'Hiragino Sans','Yu Gothic',sans-serif;}
+button{font-family:inherit;}
+input{font-family:inherit;}
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-thumb{background:#D4B8FF;border-radius:2px;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo, useEffect } = React;
+
+// ── カラーパレット ───────────────────────────────────────────
+const C = {
+  bg:"#FFF0F8", text:"#5A3A6A", textMid:"#8A6A9A", textLight:"#B8A0C8",
+  border:"#EED8F8", yellow:"#FFF5B0",
+  blue:"#B8E4FF", blueMed:"#7EC8F0",
+  purple:"#D4B8FF", purpleMed:"#B090E8",
+  pink:"#FFB8D4", pinkMed:"#F090B8",
+};
+
+// ── ユーザーテーマ ───────────────────────────────────────────
+const USER_THEME = {
+  haruho:{ name:"晴歩", emoji:"🩵", grad:"linear-gradient(135deg,#7EC8F0,#5BBCE0)", active:"#7EC8F0", light:"#D0F0FF" },
+  yuiha: { name:"結葉", emoji:"💜", grad:"linear-gradient(135deg,#B090E8,#D060C0)", active:"#B090E8", light:"#EED8FF" },
+};
+
+// ── ランク定義 ───────────────────────────────────────────────
+const RANKS = [
+  { name:"たまご",   minPts:0,   stage:0, emoji:"🥚",  desc:"まだうまれたばかり…" },
+  { name:"ちびっこ", minPts:30,  stage:1, emoji:"💕",  desc:"おべんきょうはじめたよ！" },
+  { name:"なかよし", minPts:100, stage:2, emoji:"✨",  desc:"どんどんせいちょう中！" },
+  { name:"つよつよ", minPts:250, stage:3, emoji:"💫",  desc:"すごいちからがみなぎってる！" },
+  { name:"でんせつ", minPts:500, stage:4, emoji:"🌟",  desc:"でんせつのチャンピオン！" },
+];
+
+// ── 30アイテム定義（3フェーズ） ──────────────────────────────
+const ALL_ITEMS = [
+  { id:1,  emoji:"⭐", name:"キラキラほし",       pts:10  },
+  { id:2,  emoji:"🎀", name:"ピンクリボン",        pts:20  },
+  { id:3,  emoji:"🌸", name:"さくらのはな",        pts:30  },
+  { id:4,  emoji:"🍭", name:"あめだま",            pts:40  },
+  { id:5,  emoji:"🦄", name:"ユニコーン",          pts:50  },
+  { id:6,  emoji:"🌼", name:"ひまわり",            pts:60  },
+  { id:7,  emoji:"🧁", name:"カップケーキ",        pts:70  },
+  { id:8,  emoji:"💐", name:"フラワーブーケ",      pts:80  },
+  { id:9,  emoji:"💫", name:"かがやきのひかり",    pts:90  },
+  { id:10, emoji:"🦋", name:"ちょうちょのはね",    pts:100 },
+  { id:11, emoji:"🎠", name:"メリーゴーランド",    pts:115 },
+  { id:12, emoji:"🌟", name:"きらきらスター",      pts:130 },
+  { id:13, emoji:"🍰", name:"ショートケーキ",      pts:150 },
+  { id:14, emoji:"👑", name:"おひめさまのかんむり",pts:170 },
+  { id:15, emoji:"🔮", name:"まほうのたま",        pts:190 },
+  { id:16, emoji:"🌙", name:"つきのかがやき",      pts:215 },
+  { id:17, emoji:"🪄", name:"まほうのつえ",        pts:240 },
+  { id:18, emoji:"🦊", name:"まほうきつね",        pts:270 },
+  { id:19, emoji:"💎", name:"レインボーダイヤ",    pts:300 },
+  { id:20, emoji:"🌺", name:"ハイビスカス",        pts:330 },
+  { id:21, emoji:"🎪", name:"まほうのサーカス",    pts:360 },
+  { id:22, emoji:"🦚", name:"くじゃくのはね",      pts:395 },
+  { id:23, emoji:"🌊", name:"うみのかがやき",      pts:430 },
+  { id:24, emoji:"🪸", name:"さんごのたから",      pts:455 },
+  { id:25, emoji:"🌠", name:"ながれぼし",          pts:470 },
+  { id:26, emoji:"🧜", name:"にんぎょひめ",        pts:480 },
+  { id:27, emoji:"🎆", name:"はなびのたから",      pts:488 },
+  { id:28, emoji:"🏆", name:"ゆめのトロフィー",    pts:492 },
+  { id:29, emoji:"✨", name:"でんせつのひかり",    pts:497 },
+  { id:30, emoji:"🌈", name:"にじのかけら",        pts:500 },
+];
+
+// ── デフォルトドリル ─────────────────────────────────────────
+const DRILL_COLORS = ["#FFB8D4","#B8E4FF","#D4B8FF","#B8FFD8","#FFF5B0","#FFD4A0","#FFB8FF","#C8F4B0"];
+const DEFAULT_DRILLS = [
+  { id:1, name:"さんすうドリル", subject:"算数", color:"#FFB8D4" },
+  { id:2, name:"こくごドリル",   subject:"国語", color:"#B8E4FF" },
+  { id:3, name:"えいごドリル",   subject:"英語", color:"#D4B8FF" },
+];
+
+const STORAGE_KEY = "benkyounote_v1";
+
+// ── ヘルパー ─────────────────────────────────────────────────
+const toDateStr = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+function getRank(pts) {
+  let r = RANKS[0];
+  for (const x of RANKS) if (pts >= x.minPts) r = x;
+  return r;
+}
+function getNextRank(pts) { return RANKS.find(r => pts < r.minPts) ?? null; }
+
+// ── localStorage 読み書き ─────────────────────────────────────
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch(e) { return null; }
+}
+function saveData(data) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e) {}
+}
+
+// ── ユーザーデータ初期化 ─────────────────────────────────────
+const initUserData = () => ({
+  points:0, logs:[], unlocked:[],
+  drills: DEFAULT_DRILLS.map(d => ({ ...d, id: Date.now() + Math.floor(Math.random()*9999) })),
+});
+function getInitialState() {
+  const saved = loadData();
+  if (saved && saved.haruho && saved.yuiha) return saved;
+  return { haruho: initUserData(), yuiha: initUserData() };
+}
+
+// ── キャラクターSVG（5段階） ─────────────────────────────────
+function CharEgg({ size=140 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 130">
+      <ellipse cx="60" cy="72" rx="36" ry="46" fill="#FFF5D0" stroke="#FFD890" strokeWidth="2"/>
+      <ellipse cx="48" cy="62" r="6"   fill="#FFE8A0" opacity=".65"/>
+      <ellipse cx="68" cy="78" r="5"   fill="#FFE8A0" opacity=".65"/>
+      <ellipse cx="52" cy="88" r="3.5" fill="#FFE8A0" opacity=".65"/>
+      <text x="5"  y="26"  fontSize="18">✨</text>
+      <text x="80" y="36"  fontSize="14">⭐</text>
+      <text x="3"  y="112" fontSize="13">💫</text>
+    </svg>
+  );
+}
+function CharBaby({ size=140 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 135">
+      <path d="M 88 102 Q 110 84 107 104 Q 102 118 85 108" fill="#FFB8D4" stroke="#FF9AB8" strokeWidth="1.5"/>
+      <ellipse cx="60" cy="98" rx="30" ry="26" fill="#FFB8D4"/>
+      <circle cx="60" cy="57" r="35" fill="#FFD4E8"/>
+      <ellipse cx="35" cy="26" rx="11" ry="18" fill="#FFD4E8" transform="rotate(-10 35 26)"/>
+      <ellipse cx="85" cy="26" rx="11" ry="18" fill="#FFD4E8" transform="rotate(10 85 26)"/>
+      <ellipse cx="35" cy="26" rx="7"  ry="12" fill="#FFB8D4" transform="rotate(-10 35 26)"/>
+      <ellipse cx="85" cy="26" rx="7"  ry="12" fill="#FFB8D4" transform="rotate(10 85 26)"/>
+      <circle cx="48" cy="57" r="9"   fill="white"/>
+      <circle cx="72" cy="57" r="9"   fill="white"/>
+      <circle cx="50" cy="58" r="6"   fill="#6040A0"/>
+      <circle cx="74" cy="58" r="6"   fill="#6040A0"/>
+      <circle cx="52" cy="56" r="2.5" fill="white"/>
+      <circle cx="76" cy="56" r="2.5" fill="white"/>
+      <ellipse cx="60" cy="69" rx="4" ry="3" fill="#FF9AB8"/>
+      <path d="M 52 75 Q 60 83 68 75" stroke="#FF7A98" strokeWidth="2.5" fill="none" strokeLinecap="round"/>
+      <circle cx="40" cy="68" r="7" fill="#FFB0C8" opacity=".5"/>
+      <circle cx="80" cy="68" r="7" fill="#FFB0C8" opacity=".5"/>
+    </svg>
+  );
+}
+function CharChild({ size=140 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 135">
+      <path d="M 88 102 Q 112 80 108 104 Q 103 120 84 108" fill="#A8D8FF" stroke="#88B8FF" strokeWidth="1.5"/>
+      <ellipse cx="60" cy="98" rx="30" ry="26" fill="#A8D8FF"/>
+      <ellipse cx="44" cy="78" rx="12" ry="7" fill="#D4B8FF" transform="rotate(-20 44 78)"/>
+      <ellipse cx="76" cy="78" rx="12" ry="7" fill="#D4B8FF" transform="rotate(20 76 78)"/>
+      <circle cx="60" cy="78" r="6" fill="#C0A0F0"/>
+      <circle cx="60" cy="55" r="35" fill="#D0EAFF"/>
+      <ellipse cx="34" cy="24" rx="12" ry="19" fill="#D0EAFF" transform="rotate(-12 34 24)"/>
+      <ellipse cx="86" cy="24" rx="12" ry="19" fill="#D0EAFF" transform="rotate(12 86 24)"/>
+      <ellipse cx="34" cy="24" rx="7.5" ry="13" fill="#A8D8FF" transform="rotate(-12 34 24)"/>
+      <ellipse cx="86" cy="24" rx="7.5" ry="13" fill="#A8D8FF" transform="rotate(12 86 24)"/>
+      <text x="27" y="16" fontSize="10">⭐</text>
+      <text x="78" y="16" fontSize="10">⭐</text>
+      <circle cx="48" cy="55" r="9.5"  fill="white"/>
+      <circle cx="72" cy="55" r="9.5"  fill="white"/>
+      <circle cx="50" cy="56" r="6.5"  fill="#4040A0"/>
+      <circle cx="74" cy="56" r="6.5"  fill="#4040A0"/>
+      <circle cx="52" cy="54" r="2.5"  fill="white"/>
+      <circle cx="76" cy="54" r="2.5"  fill="white"/>
+      <ellipse cx="60" cy="67" rx="4" ry="3" fill="#88B8FF"/>
+      <path d="M 51 73 Q 60 83 69 73" stroke="#6898FF" strokeWidth="2.5" fill="none" strokeLinecap="round"/>
+      <circle cx="39" cy="66" r="7.5" fill="#A8C8FF" opacity=".5"/>
+      <circle cx="81" cy="66" r="7.5" fill="#A8C8FF" opacity=".5"/>
+    </svg>
+  );
+}
+function CharTeen({ size=140 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 130 138">
+      <ellipse cx="14"  cy="88" rx="20" ry="12" fill="#E0D0FF" opacity=".7" transform="rotate(-20 14 88)"/>
+      <ellipse cx="116" cy="88" rx="20" ry="12" fill="#E0D0FF" opacity=".7" transform="rotate(20 116 88)"/>
+      <path d="M 94 105 Q 118 82 114 108 Q 109 126 89 113" fill="#C8A8FF" stroke="#B090E8" strokeWidth="2"/>
+      <circle cx="114" cy="97" r="9" fill="#D8C0FF"/>
+      <ellipse cx="65" cy="100" rx="30" ry="26" fill="#C8A8FF"/>
+      <path d="M 46 27 L 53 14 L 60 23 L 65 11 L 70 23 L 77 14 L 84 27 Z" fill="#FFD700" stroke="#FFC000" strokeWidth="1.5"/>
+      <circle cx="65" cy="13" r="3.5" fill="#FF4488"/>
+      <circle cx="65" cy="58" r="35"  fill="#EAD4FF"/>
+      <ellipse cx="38" cy="26" rx="12" ry="19" fill="#EAD4FF" transform="rotate(-12 38 26)"/>
+      <ellipse cx="92" cy="26" rx="12" ry="19" fill="#EAD4FF" transform="rotate(12 92 26)"/>
+      <ellipse cx="38" cy="26" rx="7.5" ry="13" fill="#C8A8FF" transform="rotate(-12 38 26)"/>
+      <ellipse cx="92" cy="26" rx="7.5" ry="13" fill="#C8A8FF" transform="rotate(12 92 26)"/>
+      <circle cx="52" cy="58" r="10"  fill="white"/>
+      <circle cx="78" cy="58" r="10"  fill="white"/>
+      <circle cx="54" cy="59" r="7"   fill="#5020A0"/>
+      <circle cx="80" cy="59" r="7"   fill="#5020A0"/>
+      <circle cx="56" cy="56" r="2.5" fill="white"/>
+      <circle cx="82" cy="56" r="2.5" fill="white"/>
+      <line x1="44" y1="49" x2="42" y2="44" stroke="#5020A0" strokeWidth="1.5"/>
+      <line x1="49" y1="47" x2="47" y2="42" stroke="#5020A0" strokeWidth="1.5"/>
+      <line x1="70" y1="47" x2="68" y2="42" stroke="#5020A0" strokeWidth="1.5"/>
+      <line x1="75" y1="49" x2="77" y2="44" stroke="#5020A0" strokeWidth="1.5"/>
+      <ellipse cx="65" cy="70" rx="4.5" ry="3.5" fill="#C090FF"/>
+      <path d="M 56 76 Q 65 87 74 76" stroke="#A070E0" strokeWidth="2.5" fill="none" strokeLinecap="round"/>
+      <circle cx="43" cy="69" r="8" fill="#D4B8FF" opacity=".55"/>
+      <circle cx="87" cy="69" r="8" fill="#D4B8FF" opacity=".55"/>
+      <text x="7"   y="60" fontSize="14">✨</text>
+      <text x="107" y="60" fontSize="14">✨</text>
+    </svg>
+  );
+}
+function CharLegend({ size=140 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 140 140">
+      <defs>
+        <radialGradient id="aura2" cx="50%" cy="50%" r="50%">
+          <stop offset="0%"   stopColor="#FFD700" stopOpacity=".12"/>
+          <stop offset="100%" stopColor="#9040E0" stopOpacity=".18"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="70" cy="72" rx="67" ry="62" fill="url(#aura2)"/>
+      <path d="M 6 72 Q -2 46 20 52 Q 32 55 34 76"       fill="#F0E8FF" stroke="#D4B8FF" strokeWidth="1.5" opacity=".9"/>
+      <path d="M 8 89 Q -2 77 16 70 Q 26 68 32 84"       fill="#E8DCFF" stroke="#C8A8FF" strokeWidth="1.5" opacity=".8"/>
+      <path d="M 134 72 Q 142 46 120 52 Q 108 55 106 76"  fill="#F0E8FF" stroke="#D4B8FF" strokeWidth="1.5" opacity=".9"/>
+      <path d="M 132 89 Q 142 77 124 70 Q 114 68 108 84"  fill="#E8DCFF" stroke="#C8A8FF" strokeWidth="1.5" opacity=".8"/>
+      <path d="M 100 110 Q 128 86 123 112 Q 117 130 95 118" fill="#B8A0F8" stroke="#A090E8" strokeWidth="2"/>
+      <circle cx="122" cy="103" r="10" fill="#D0C0FF"/>
+      <circle cx="122" cy="103" r="6"  fill="#FFD700" opacity=".5"/>
+      <ellipse cx="70" cy="105" rx="30" ry="27" fill="#B8A0F8"/>
+      <path d="M 48 29 L 56 14 L 63 25 L 70 10 L 77 25 L 84 14 L 92 29 Z" fill="#FFD700" stroke="#FFC000" strokeWidth="2"/>
+      <circle cx="70" cy="12" r="5"   fill="#FF4488"/>
+      <circle cx="57" cy="16" r="3.5" fill="#44AAFF"/>
+      <circle cx="83" cy="16" r="3.5" fill="#44FF88"/>
+      <circle cx="70" cy="63" r="36"  fill="#F0E0FF"/>
+      <ellipse cx="41" cy="29" rx="13" ry="21" fill="#F0E0FF" transform="rotate(-12 41 29)"/>
+      <ellipse cx="99" cy="29" rx="13" ry="21" fill="#F0E0FF" transform="rotate(12 99 29)"/>
+      <ellipse cx="41" cy="29" rx="8.5" ry="15" fill="#C8A8FF" transform="rotate(-12 41 29)"/>
+      <ellipse cx="99" cy="29" rx="8.5" ry="15" fill="#C8A8FF" transform="rotate(12 99 29)"/>
+      <circle cx="57" cy="63" r="11"  fill="white"/>
+      <circle cx="83" cy="63" r="11"  fill="white"/>
+      <circle cx="59" cy="64" r="8"   fill="#3020A0"/>
+      <circle cx="85" cy="64" r="8"   fill="#3020A0"/>
+      <circle cx="57" cy="59" r="3.5" fill="white"/>
+      <circle cx="83" cy="59" r="3.5" fill="white"/>
+      <text x="55.5" y="68" fontSize="8" fill="#FFD700" textAnchor="middle">★</text>
+      <text x="81.5" y="68" fontSize="8" fill="#FFD700" textAnchor="middle">★</text>
+      <line x1="48" y1="54" x2="45" y2="48" stroke="#3020A0" strokeWidth="1.5"/>
+      <line x1="53" y1="52" x2="51" y2="47" stroke="#3020A0" strokeWidth="1.5"/>
+      <line x1="75" y1="52" x2="73" y2="47" stroke="#3020A0" strokeWidth="1.5"/>
+      <line x1="80" y1="54" x2="83" y2="48" stroke="#3020A0" strokeWidth="1.5"/>
+      <ellipse cx="70" cy="75" rx="5" ry="4" fill="#C080FF"/>
+      <path d="M 59 82 Q 70 94 81 82" stroke="#9060D0" strokeWidth="3" fill="none" strokeLinecap="round"/>
+      <circle cx="47" cy="74" r="9" fill="#E0C8FF" opacity=".6"/>
+      <circle cx="93" cy="74" r="9" fill="#E0C8FF" opacity=".6"/>
+      <text x="4"   y="36"  fontSize="16">✨</text>
+      <text x="116" y="36"  fontSize="16">✨</text>
+      <text x="8"   y="118" fontSize="14">🌟</text>
+      <text x="116" y="118" fontSize="14">🌟</text>
+    </svg>
+  );
+}
+const CHAR_COMPS = [CharEgg, CharBaby, CharChild, CharTeen, CharLegend];
+
+// ════════════════════════════════════════════
+// ホームタブ
+// ════════════════════════════════════════════
+function HomeTab({ ud, rank, Char, studyMap, theme }) {
+  const nextRank = getNextRank(ud.points);
+  const pct = nextRank
+    ? Math.round((ud.points - rank.minPts) / (nextRank.minPts - rank.minPts) * 100)
+    : 100;
+  const todayPts = (ud.logs.filter(l => l.date===toDateStr()) || []).reduce((a,l)=>a+l.pts,0);
+  const streak = (() => {
+    let s=0; const d=new Date();
+    while(true){ if(studyMap[toDateStr(d)]) s++; else break; d.setDate(d.getDate()-1); }
+    return s;
+  })();
+  return (
+    <div>
+      <div style={{ background:"white", borderRadius:28, padding:"20px 16px 16px", marginBottom:14,
+        boxShadow:"0 4px 16px rgba(180,120,220,.15)", border:`2px solid ${theme.light}`, textAlign:"center" }}>
+        <div style={{ display:"flex", justifyContent:"center", marginBottom:8 }}>
+          <Char size={130}/>
+        </div>
+        <div style={{ background:`linear-gradient(135deg,${theme.light},white)`, borderRadius:18, padding:"10px 16px", marginBottom:10 }}>
+          <div style={{ fontSize:20, fontWeight:"bold", color:C.text }}>{rank.emoji} {rank.name}</div>
+          <div style={{ fontSize:13, color:C.textMid, marginTop:2 }}>{rank.desc}</div>
+        </div>
+        {nextRank ? (
+          <div>
+            <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:C.textMid, marginBottom:4 }}>
+              <span>つぎのランク: {nextRank.emoji} {nextRank.name}</span>
+              <span>{ud.points}/{nextRank.minPts}pt</span>
+            </div>
+            <div style={{ background:"#F0E8FF", borderRadius:10, height:12, overflow:"hidden" }}>
+              <div style={{ width:`${pct}%`, height:"100%", background:theme.active, borderRadius:10, transition:"width .4s" }}/>
+            </div>
+          </div>
+        ) : (
+          <div style={{ color:"#FFD700", fontSize:16, fontWeight:"bold" }}>🌟 でんせつランク達成！すごい！</div>
+        )}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:14 }}>
+        <div style={{ background:"white", borderRadius:20, padding:"14px 12px", textAlign:"center",
+          boxShadow:"0 2px 10px rgba(180,120,220,.12)", border:`1.5px solid ${theme.light}` }}>
+          <div style={{ fontSize:12, color:C.textMid, marginBottom:4 }}>きょうのポイント</div>
+          <div style={{ fontSize:30, fontWeight:"bold", color:theme.active }}>{todayPts}</div>
+          <div style={{ fontSize:12, color:C.textLight }}>pt</div>
+        </div>
+        <div style={{ background:"white", borderRadius:20, padding:"14px 12px", textAlign:"center",
+          boxShadow:"0 2px 10px rgba(180,120,220,.12)", border:`1.5px solid ${theme.light}` }}>
+          <div style={{ fontSize:12, color:C.textMid, marginBottom:4 }}>れんぞく日数</div>
+          <div style={{ fontSize:30, fontWeight:"bold", color:"#FF8C42" }}>{streak}</div>
+          <div style={{ fontSize:12, color:C.textLight }}>日🔥</div>
+        </div>
+      </div>
+
+      <div style={{ background:"white", borderRadius:20, padding:"14px 14px",
+        boxShadow:"0 2px 10px rgba(180,120,220,.12)", border:`1.5px solid ${C.border}` }}>
+        <div style={{ fontSize:15, fontWeight:"bold", color:C.text, marginBottom:10 }}>📖 さいきんのきろく</div>
+        {ud.logs.length===0 ? (
+          <div style={{ color:C.textLight, fontSize:14, textAlign:"center", padding:"10px 0" }}>まだきろくがないよ！</div>
+        ) : [...ud.logs].reverse().slice(0,5).map(l => (
+          <div key={l.id} style={{ display:"flex", alignItems:"center", padding:"8px 0", borderBottom:`1px solid ${C.border}` }}>
+            <div style={{ width:8, height:8, borderRadius:"50%", background:l.drillColor||"#FFB8D4", marginRight:10, flexShrink:0 }}/>
+            <div style={{ flex:1 }}>
+              <div style={{ fontSize:13, color:C.text }}>{l.drillName} · {l.pages}ページ</div>
+              <div style={{ fontSize:11, color:C.textLight }}>{l.date}</div>
+            </div>
+            <div style={{ fontSize:14, fontWeight:"bold", color:theme.active }}>+{l.pts}pt</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════
+// きろくタブ
+// ════════════════════════════════════════════
+function RecordTab({ drills, selDrill, setSelDrill, pages, setPages, onRecord, theme }) {
+  return (
+    <div>
+      <div style={{ background:"white", borderRadius:24, padding:"20px 16px",
+        boxShadow:"0 4px 16px rgba(180,120,220,.15)", border:`2px solid ${theme.light}` }}>
+        <div style={{ fontSize:18, fontWeight:"bold", color:C.text, marginBottom:16, textAlign:"center" }}>
+          📝 きょうのべんきょうをきろくしよう！
+        </div>
+        <div style={{ fontSize:14, color:C.textMid, marginBottom:8 }}>どのドリルをやった？</div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginBottom:20 }}>
+          {drills.map(d => (
+            <button key={d.id} onClick={() => setSelDrill(d.id)}
+              style={{
+                padding:"10px 16px", borderRadius:20, fontSize:14, cursor:"pointer",
+                background: selDrill===d.id ? d.color : "white",
+                border: selDrill===d.id ? `2.5px solid ${d.color}` : `2px solid ${C.border}`,
+                color: C.text, fontWeight: selDrill===d.id ? "bold" : "normal",
+                transition:"all .15s",
+              }}>
+              {d.name}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ fontSize:14, color:C.textMid, marginBottom:8 }}>なんページやった？</div>
+        <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:24 }}>
+          <input
+            type="number" min="1" value={pages}
+            onChange={e => setPages(e.target.value)}
+            placeholder="0"
+            style={{
+              flex:1, fontSize:28, textAlign:"center", padding:"12px", borderRadius:16,
+              border:`2px solid ${selDrill ? theme.active : C.border}`,
+              outline:"none", color:C.text, background:"#FAFAFA",
+            }}
+          />
+          <div style={{ fontSize:20, color:C.textMid }}>ページ</div>
+        </div>
+
+        <button onClick={onRecord}
+          style={{
+            width:"100%", padding:"16px", borderRadius:24, fontSize:20,
+            background: selDrill&&pages ? theme.grad : "#E0E0E0",
+            color: selDrill&&pages ? "white" : "#AAA",
+            border:"none", cursor: selDrill&&pages ? "pointer" : "default",
+            fontWeight:"bold", boxShadow: selDrill&&pages ? "0 4px 16px rgba(100,100,200,.2)" : "none",
+          }}>
+          ✨ きろくする！
+        </button>
+
+        <div style={{ marginTop:12, background:C.yellow, borderRadius:14, padding:"10px 14px", fontSize:13, color:"#7A6000" }}>
+          🔥 まいにちつづけると、ボーナス <strong>+2pt</strong> もらえるよ！
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════
+// カレンダータブ
+// ════════════════════════════════════════════
+function CalendarTab({ studyMap, logs, calY, calM, onPrev, onNext, theme }) {
+  const firstDay = new Date(calY, calM, 1).getDay();
+  const daysInMonth = new Date(calY, calM+1, 0).getDate();
+  const todayStr = toDateStr();
+  const MONTHS = ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"];
+  const DAYS = ["日","月","火","水","木","金","土"];
+  const monthLogs = logs.filter(l => l.date.startsWith(`${calY}-${String(calM+1).padStart(2,"0")}`));
+  const monthPts  = monthLogs.reduce((a,l)=>a+l.pts,0);
+  const monthDays = new Set(monthLogs.map(l=>l.date)).size;
+
+  return (
+    <div>
+      <div style={{ background:"white", borderRadius:24, padding:"16px",
+        boxShadow:"0 4px 16px rgba(180,120,220,.15)", border:`2px solid ${theme.light}`, marginBottom:14 }}>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
+          <button onClick={onPrev} style={{ background:theme.light, border:"none", borderRadius:20, padding:"8px 14px", fontSize:18, cursor:"pointer" }}>‹</button>
+          <div style={{ fontSize:20, fontWeight:"bold", color:C.text }}>{calY}年 {MONTHS[calM]}</div>
+          <button onClick={onNext} style={{ background:theme.light, border:"none", borderRadius:20, padding:"8px 14px", fontSize:18, cursor:"pointer" }}>›</button>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:2, marginBottom:4 }}>
+          {DAYS.map((d,i) => (
+            <div key={d} style={{ textAlign:"center", fontSize:11, fontWeight:"bold",
+              color: i===0?"#FF7070":i===6?"#7090FF":C.textMid, padding:"4px 0" }}>{d}</div>
+          ))}
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:3 }}>
+          {Array(firstDay).fill(null).map((_,i) => <div key={`e${i}`}/>)}
+          {Array(daysInMonth).fill(null).map((_,i) => {
+            const day = i+1;
+            const ds = `${calY}-${String(calM+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+            const pts = studyMap[ds] || 0;
+            const isToday = ds===todayStr;
+            const dow = (firstDay+i)%7;
+            return (
+              <div key={day} style={{
+                aspectRatio:"1", borderRadius:"50%", display:"flex", flexDirection:"column",
+                alignItems:"center", justifyContent:"center",
+                background: pts>0 ? theme.active : isToday ? theme.light : "transparent",
+                border: isToday&&pts===0 ? `2px solid ${theme.active}` : "none",
+              }}>
+                <div style={{ fontSize:12, fontWeight:isToday?"bold":"normal",
+                  color: pts>0?"white":dow===0?"#FF7070":dow===6?"#7090FF":C.text }}>
+                  {day}
+                </div>
+                {pts>0 && <div style={{ fontSize:8, color:"rgba(255,255,255,.9)", lineHeight:1 }}>{pts}pt</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+        <div style={{ background:"white", borderRadius:20, padding:"14px 12px", textAlign:"center",
+          boxShadow:"0 2px 10px rgba(180,120,220,.12)", border:`1.5px solid ${theme.light}` }}>
+          <div style={{ fontSize:12, color:C.textMid }}>この月のポイント</div>
+          <div style={{ fontSize:28, fontWeight:"bold", color:theme.active }}>{monthPts}</div>
+          <div style={{ fontSize:11, color:C.textLight }}>pt</div>
+        </div>
+        <div style={{ background:"white", borderRadius:20, padding:"14px 12px", textAlign:"center",
+          boxShadow:"0 2px 10px rgba(180,120,220,.12)", border:`1.5px solid ${theme.light}` }}>
+          <div style={{ fontSize:12, color:C.textMid }}>べんきょうした日</div>
+          <div style={{ fontSize:28, fontWeight:"bold", color:"#FF8C42" }}>{monthDays}</div>
+          <div style={{ fontSize:11, color:C.textLight }}>日</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════
+// ドリル管理タブ
+// ════════════════════════════════════════════
+function DrillsTab({ drills, onAdd, onDel, logs, theme, showAdd, setShowAdd, nName, setNName, nSubj, setNSubj, nColor, setNColor }) {
+  return (
+    <div>
+      <div style={{ background:"white", borderRadius:24, padding:"16px",
+        boxShadow:"0 4px 16px rgba(180,120,220,.15)", border:`2px solid ${theme.light}` }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14 }}>
+          <div style={{ fontSize:16, fontWeight:"bold", color:C.text }}>📚 ドリルリスト</div>
+          <button onClick={() => setShowAdd(s=>!s)}
+            style={{ background:theme.active, color:"white", border:"none", borderRadius:20,
+              padding:"8px 16px", fontSize:14, cursor:"pointer", fontWeight:"bold" }}>
+            {showAdd ? "とじる" : "+ ついか"}
+          </button>
+        </div>
+
+        {showAdd && (
+          <div style={{ background:"#FAFAFA", borderRadius:18, padding:"14px", marginBottom:14, border:`1.5px solid ${theme.light}` }}>
+            <input value={nName} onChange={e=>setNName(e.target.value)} placeholder="ドリルのなまえ"
+              style={{ width:"100%", padding:"10px 14px", borderRadius:14, border:`1.5px solid ${C.border}`, fontSize:14,
+                outline:"none", marginBottom:8, boxSizing:"border-box" }}/>
+            <input value={nSubj} onChange={e=>setNSubj(e.target.value)} placeholder="かもく（れい：算数）"
+              style={{ width:"100%", padding:"10px 14px", borderRadius:14, border:`1.5px solid ${C.border}`, fontSize:14,
+                outline:"none", marginBottom:10, boxSizing:"border-box" }}/>
+            <div style={{ marginBottom:10 }}>
+              <div style={{ fontSize:12, color:C.textMid, marginBottom:6 }}>いろをえらんでね</div>
+              <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+                {DRILL_COLORS.map(c => (
+                  <div key={c} onClick={() => setNColor(c)}
+                    style={{ width:28, height:28, borderRadius:"50%", background:c, cursor:"pointer",
+                      border: nColor===c ? "3px solid #5A3A6A" : "2px solid transparent", transition:"all .15s" }}/>
+                ))}
+              </div>
+            </div>
+            <button onClick={onAdd}
+              style={{ width:"100%", padding:"12px", background:theme.active, color:"white", border:"none",
+                borderRadius:20, fontSize:15, cursor:"pointer", fontWeight:"bold" }}>
+              ついか！
+            </button>
+          </div>
+        )}
+
+        {drills.map(d => {
+          const dlogs = logs.filter(l=>l.drillId===d.id);
+          const totalPages = dlogs.reduce((a,l)=>a+l.pages,0);
+          return (
+            <div key={d.id} style={{ display:"flex", alignItems:"center", padding:"12px 0", borderBottom:`1px solid ${C.border}` }}>
+              <div style={{ width:12, height:12, borderRadius:"50%", background:d.color, marginRight:12, flexShrink:0 }}/>
+              <div style={{ flex:1 }}>
+                <div style={{ fontSize:15, color:C.text, fontWeight:"bold" }}>{d.name}</div>
+                <div style={{ fontSize:12, color:C.textMid }}>{d.subject} · あわせて{totalPages}ページ</div>
+              </div>
+              <button onClick={() => { if(window.confirm(`「${d.name}」をけしていい？`)) onDel(d.id); }}
+                style={{ background:"#FFE0E0", border:"none", borderRadius:16, padding:"6px 12px", fontSize:12,
+                  color:"#C06060", cursor:"pointer" }}>
+                けす
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════
+// アイテムタブ
+// ════════════════════════════════════════════
+function ItemsTab({ unlocked, points, theme }) {
+  const pct = Math.min(100, Math.round(points / 500 * 100));
+  const sections = [
+    { label:"🌱 序盤（10〜100pt）",  items: ALL_ITEMS.filter(i=>i.pts<=100) },
+    { label:"🌿 中盤（115〜330pt）", items: ALL_ITEMS.filter(i=>i.pts>100&&i.pts<=330) },
+    { label:"🌟 終盤（360〜500pt）", items: ALL_ITEMS.filter(i=>i.pts>330) },
+  ];
+  return (
+    <div>
+      <div style={{ background:"white", borderRadius:20, padding:"14px 16px", marginBottom:14,
+        boxShadow:"0 2px 10px rgba(180,120,220,.12)", border:`1.5px solid ${theme.light}` }}>
+        <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, color:C.textMid, marginBottom:6 }}>
+          <span>コレクション進捗</span>
+          <span>{unlocked.length}/{ALL_ITEMS.length}個 · {points}pt</span>
+        </div>
+        <div style={{ background:"#F0E8FF", borderRadius:10, height:14, overflow:"hidden" }}>
+          <div style={{ width:`${pct}%`, height:"100%", background:`linear-gradient(90deg,${theme.active},#FFD700)`, borderRadius:10, transition:"width .4s" }}/>
+        </div>
+      </div>
+
+      {sections.map(sec => (
+        <div key={sec.label} style={{ background:"white", borderRadius:20, padding:"14px", marginBottom:12,
+          boxShadow:"0 2px 10px rgba(180,120,220,.1)", border:`1.5px solid ${C.border}` }}>
+          <div style={{ fontSize:14, fontWeight:"bold", color:C.text, marginBottom:10 }}>{sec.label}</div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(5,1fr)", gap:8 }}>
+            {sec.items.map(item => {
+              const got = unlocked.some(u => u.id===item.id);
+              return (
+                <div key={item.id} style={{
+                  aspectRatio:"1", borderRadius:16, display:"flex", flexDirection:"column",
+                  alignItems:"center", justifyContent:"center",
+                  background: got ? `linear-gradient(135deg,${theme.light},white)` : "#F5F5F5",
+                  border: got ? `2px solid ${theme.active}` : "2px solid #E0E0E0",
+                  opacity: got ? 1 : 0.5,
+                }}>
+                  <div style={{ fontSize:22 }}>{got ? item.emoji : "🔒"}</div>
+                  <div style={{ fontSize:9, color: got ? theme.active : "#AAA", fontWeight:"bold", marginTop:2 }}>
+                    {item.pts}pt
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════
+// メインアプリ
+// ════════════════════════════════════════════
+function App() {
+  const [active, setActive]   = useState("haruho");
+  const [userData, setUserData] = useState(() => getInitialState());
+  const [fading, setFading]   = useState(false);
+  const [tab, setTab]         = useState("home");
+  const [selDrill, setSelDrill]     = useState(null);
+  const [pages, setPages]           = useState("");
+  const [celebration, setCelebration] = useState(null);
+  const [showAdd, setShowAdd]       = useState(false);
+  const [nName, setNName]           = useState("");
+  const [nSubj, setNSubj]           = useState("");
+  const [nColor, setNColor]         = useState("#FFB8D4");
+  const now = new Date();
+  const [calY, setCalY] = useState(now.getFullYear());
+  const [calM, setCalM] = useState(now.getMonth());
+
+  // ── データが変わったら自動保存 ──────────────────────────────
+  useEffect(() => {
+    saveData(userData);
+  }, [userData]);
+
+  const ud    = userData[active];
+  const theme = USER_THEME[active];
+  const rank  = getRank(ud.points);
+  const Char  = CHAR_COMPS[rank.stage];
+
+  function updateUser(fn) {
+    setUserData(prev => ({ ...prev, [active]: fn(prev[active]) }));
+  }
+  function switchUser(uid) {
+    if (uid === active) return;
+    setFading(true);
+    setSelDrill(null);
+    setTimeout(() => { setActive(uid); setFading(false); }, 180);
+  }
+
+  const studyMap = useMemo(() => {
+    const m = {};
+    for (const l of ud.logs) { m[l.date] = (m[l.date]||0) + l.pages; }
+    return m;
+  }, [ud.logs]);
+
+  function handleRecord() {
+    const p = parseInt(pages);
+    if (!selDrill || !p || p<=0) return;
+    const drill = ud.drills.find(d => d.id===selDrill);
+    const yd = new Date(); yd.setDate(yd.getDate()-1);
+    const bonus  = studyMap[toDateStr(yd)] ? 2 : 0;
+    const earned = p + bonus;
+    const prev   = getRank(ud.points);
+    const newPts = ud.points + earned;
+    const next   = getRank(newPts);
+    const newItems = ALL_ITEMS.filter(i => i.pts<=newPts && !ud.unlocked.some(u=>u.id===i.id));
+    updateUser(u => ({
+      ...u,
+      points: newPts,
+      unlocked: [...u.unlocked, ...newItems],
+      logs: [...u.logs, {
+        id: Date.now(), date: toDateStr(), drillId: selDrill,
+        drillName: drill?.name, drillColor: drill?.color, pages: p, pts: earned,
+      }],
+    }));
+    setPages("");
+    setCelebration({ earned, bonus, newItems, levelUp: next.stage>prev.stage, rankName: next.name });
+  }
+
+  function handleAddDrill() {
+    if (!nName.trim()) return;
+    updateUser(u => ({ ...u, drills: [...u.drills, { id:Date.now(), name:nName.trim(), subject:nSubj.trim()||"その他", color:nColor }] }));
+    setNName(""); setNSubj(""); setNColor("#FFB8D4"); setShowAdd(false);
+  }
+  function handleDelDrill(id) {
+    updateUser(u => ({ ...u, drills: u.drills.filter(d=>d.id!==id) }));
+    if (selDrill===id) setSelDrill(null);
+  }
+
+  // ── お祝いモーダル ───────────────────────────────────────────
+  if (celebration) {
+    return (
+      <div style={{ minHeight:"100vh", background:C.bg, display:"flex", alignItems:"center",
+        justifyContent:"center", padding:20, fontFamily:"'Hiragino Sans','Yu Gothic',sans-serif" }}>
+        <div style={{ background:"white", borderRadius:32, padding:36, textAlign:"center",
+          maxWidth:380, width:"100%", boxShadow:"0 8px 32px rgba(180,120,220,.25)",
+          border:`3px solid ${theme.active}` }}>
+          <div style={{ fontSize:64, marginBottom:8 }}>🎉</div>
+          <div style={{ fontSize:18, color:theme.active, fontWeight:"bold", marginBottom:4 }}>
+            {theme.emoji} {theme.name}ちゃん
+          </div>
+          <h2 style={{ color:C.text, fontSize:26, margin:"6px 0 8px", fontWeight:"bold" }}>よくできました！</h2>
+          <div style={{ background:C.yellow, borderRadius:20, padding:"12px 20px", margin:"14px 0",
+            fontSize:24, fontWeight:"bold", color:"#8A6000" }}>
+            ＋{celebration.earned}ポイント！
+          </div>
+          {celebration.bonus>0 && (
+            <div style={{ color:C.purpleMed, fontSize:16, marginBottom:10 }}>
+              🔥 れんぞくボーナス ＋{celebration.bonus}pt！
+            </div>
+          )}
+          {celebration.levelUp && (
+            <div style={{ background:"linear-gradient(135deg,#FFD700,#FF69B4)", borderRadius:20,
+              padding:"12px 20px", margin:"12px 0", color:"white", fontSize:19, fontWeight:"bold" }}>
+              ✨ ランクアップ！<br/>「{celebration.rankName}」になったよ！
+            </div>
+          )}
+          {celebration.newItems.length>0 && (
+            <div>
+              <div style={{ color:C.text, fontSize:16, margin:"12px 0 8px" }}>🎁 あたらしいアイテムをゲット！</div>
+              {celebration.newItems.map(it => (
+                <div key={it.id} style={{ background:C.pink, borderRadius:16, padding:"8px 16px",
+                  margin:"6px 0", fontSize:18 }}>
+                  {it.emoji} {it.name}
+                </div>
+              ))}
+            </div>
+          )}
+          <button onClick={() => setCelebration(null)}
+            style={{ marginTop:24, background:theme.grad, color:"white", border:"none",
+              borderRadius:24, padding:"14px 0", fontSize:20, cursor:"pointer",
+              fontWeight:"bold", width:"100%", boxShadow:"0 4px 14px rgba(100,80,200,.25)" }}>
+            つづける ▶
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const TABS = [
+    { id:"home",     label:"ホーム",    icon:"🏠" },
+    { id:"record",   label:"きろく",    icon:"✏️" },
+    { id:"calendar", label:"カレンダー", icon:"📅" },
+    { id:"drills",   label:"ドリル",    icon:"📚" },
+    { id:"items",    label:"アイテム",  icon:"🎁" },
+  ];
+
+  return (
+    <div style={{ minHeight:"100vh", background:C.bg, fontFamily:"'Hiragino Sans','Yu Gothic',sans-serif",
+      maxWidth:768, margin:"0 auto", paddingBottom:80 }}>
+
+      {/* ══ ヘッダー ══ */}
+      <div style={{ background:theme.grad, padding:"14px 16px 12px",
+        borderBottomLeftRadius:28, borderBottomRightRadius:28,
+        boxShadow:"0 4px 18px rgba(0,0,0,.14)", transition:"background .3s" }}>
+        <div style={{ display:"flex", gap:10, marginBottom:14 }}>
+          {Object.entries(USER_THEME).map(([uid, t]) => {
+            const isMe = uid===active;
+            const uRank = getRank(userData[uid].points);
+            return (
+              <button key={uid} onClick={() => switchUser(uid)}
+                style={{ flex:1, display:"flex", alignItems:"center", gap:10,
+                  padding:"11px 16px", borderRadius:26,
+                  background: isMe ? "rgba(255,255,255,.30)" : "rgba(0,0,0,.12)",
+                  border: isMe ? "2.5px solid rgba(255,255,255,.9)" : "2.5px solid rgba(255,255,255,.2)",
+                  cursor:"pointer", transition:"all .2s" }}>
+                <span style={{ fontSize:30 }}>{t.emoji}</span>
+                <div style={{ textAlign:"left", flex:1 }}>
+                  <div style={{ color:"white", fontSize:18, fontWeight:isMe?"bold":"normal", lineHeight:1.2 }}>
+                    {t.name}
+                    {isMe && <span style={{ fontSize:11, marginLeft:6, background:"rgba(255,255,255,.3)",
+                      borderRadius:10, padding:"1px 8px" }}>いまここ</span>}
+                  </div>
+                  <div style={{ color:"rgba(255,255,255,.85)", fontSize:11 }}>
+                    {uRank.emoji} {uRank.name} · {userData[uid].points}pt
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+          <div style={{ color:"white", fontSize:17, fontWeight:"bold" }}>📚 べんきょうノート</div>
+          <div style={{ background:"rgba(255,255,255,.25)", borderRadius:18, padding:"7px 18px", textAlign:"center" }}>
+            <div style={{ color:"rgba(255,255,255,.9)", fontSize:11 }}>ポイント</div>
+            <div style={{ color:"#FFD700", fontSize:26, fontWeight:"bold", lineHeight:1.1 }}>{ud.points}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* ══ コンテンツ ══ */}
+      <div style={{ padding:"14px 14px 0", opacity:fading?0:1, transition:"opacity .18s" }}>
+        {tab==="home"     && <HomeTab     ud={ud} rank={rank} Char={Char} studyMap={studyMap} theme={theme}/>}
+        {tab==="record"   && <RecordTab   drills={ud.drills} selDrill={selDrill} setSelDrill={setSelDrill}
+                               pages={pages} setPages={setPages} onRecord={handleRecord} theme={theme}/>}
+        {tab==="calendar" && <CalendarTab studyMap={studyMap} logs={ud.logs} calY={calY} calM={calM}
+                               onPrev={()=>{ if(calM===0){setCalM(11);setCalY(y=>y-1);}else setCalM(m=>m-1); }}
+                               onNext={()=>{ if(calM===11){setCalM(0);setCalY(y=>y+1);}else setCalM(m=>m+1); }}
+                               theme={theme}/>}
+        {tab==="drills"   && <DrillsTab   drills={ud.drills} showAdd={showAdd} setShowAdd={setShowAdd}
+                               nName={nName} setNName={setNName} nSubj={nSubj} setNSubj={setNSubj}
+                               nColor={nColor} setNColor={setNColor}
+                               onAdd={handleAddDrill} onDel={handleDelDrill} logs={ud.logs} theme={theme}/>}
+        {tab==="items"    && <ItemsTab    unlocked={ud.unlocked} points={ud.points} theme={theme}/>}
+      </div>
+
+      {/* ══ ボトムナビ ══ */}
+      <div style={{ position:"fixed", bottom:0, left:"50%", transform:"translateX(-50%)",
+        width:"100%", maxWidth:768, background:"white", borderTop:`1px solid ${C.border}`,
+        display:"flex", boxShadow:"0 -4px 16px rgba(180,120,220,.12)", zIndex:100 }}>
+        {TABS.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            style={{ flex:1, padding:"10px 0 8px", border:"none", background:"transparent",
+              cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", gap:2,
+              borderTop: tab===t.id ? `3px solid ${theme.active}` : "3px solid transparent",
+              transition:"all .15s" }}>
+            <span style={{ fontSize:20 }}>{t.icon}</span>
+            <span style={{ fontSize:9, color: tab===t.id ? theme.active : C.textLight,
+              fontWeight: tab===t.id ? "bold" : "normal" }}>
+              {t.label}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
